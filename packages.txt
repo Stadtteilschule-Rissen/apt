@@ -1,0 +1,2 @@
+# One GitHub repository per line. Every .deb attached to any of its releases is published.
+Stadtteilschule-Rissen/iserv-elternstatus

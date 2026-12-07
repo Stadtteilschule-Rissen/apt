@@ -1,0 +1,78 @@
+# Collects every .deb from the releases of the repos in packages.txt and publishes a signed
+# apt repository on GitHub Pages (served as https://apt.campus-rissen.de via the IServ nginx).
+# Needs: repo secret APT_SIGNING_KEY (armored private key, no passphrase).
+name: publish
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 * * * *' # picks up new package releases within the hour
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.index.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect packages from releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p repo/pool/main
+          grep -v -e '^\s*#' -e '^\s*$' packages.txt | while read -r src; do
+            for tag in $(gh release list -R "$src" --limit 100 --json tagName -q '.[].tagName'); do
+              # releases without a .deb (e.g. code-only ones) are fine to skip
+              gh release download "$tag" -R "$src" -p '*.deb' -D repo/pool/main --skip-existing 2>/dev/null || true
+            done
+          done
+          ls -l repo/pool/main
+      - name: Build signed index
+        id: index
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          sudo apt-get install -qy apt-utils >/dev/null
+          cd repo
+          mkdir -p dists/stable/main/binary-all dists/stable/main/binary-amd64
+          apt-ftparchive packages pool > dists/stable/main/binary-all/Packages
+          cp dists/stable/main/binary-all/Packages dists/stable/main/binary-amd64/Packages
+          gzip -k9 dists/stable/main/binary-*/Packages
+          apt-ftparchive -o APT::FTPArchive::Release::Origin=Stadtteilschule-Rissen \
+            -o APT::FTPArchive::Release::Suite=stable -o APT::FTPArchive::Release::Codename=stable \
+            -o APT::FTPArchive::Release::Architectures="all amd64" -o APT::FTPArchive::Release::Components=main \
+            release dists/stable > dists/stable/Release
+          echo "$APT_SIGNING_KEY" | gpg --batch --import
+          gpg --batch --yes --clearsign -o dists/stable/InRelease dists/stable/Release
+          gpg --batch --yes -abs -o dists/stable/Release.gpg dists/stable/Release
+          gpg --armor --export > key.asc
+          # Skip redeploying an unchanged repo on the hourly runs.
+          if curl -fsS https://stadtteilschule-rissen.github.io/apt/dists/stable/main/binary-all/Packages \
+               | cmp -s - dists/stable/main/binary-all/Packages; then
+            echo changed=false >> "$GITHUB_OUTPUT"
+          else
+            echo changed=true >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.index.outputs.changed == 'true' || github.event_name != 'schedule'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: repo
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.changed == 'true' || github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
