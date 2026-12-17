@@ -17,6 +17,8 @@ Schlüssel-Fingerprint: `BF0F 6B83 97DD 7E27 9891 9033 AE84 C1FC 092F 3FD2`
 | Paket | Repository |
 |---|---|
 | iserv-elternstatus | [Stadtteilschule-Rissen/iserv-elternstatus](https://github.com/Stadtteilschule-Rissen/iserv-elternstatus) |
+| iserv-tfk-manager | [Stadtteilschule-Rissen/iserv-tfk-manager](https://github.com/Stadtteilschule-Rissen/iserv-tfk-manager) |
+| iserv-schuldock-weiterleitung | [Stadtteilschule-Rissen/iserv-schuldock-weiterleitung](https://github.com/Stadtteilschule-Rissen/iserv-schuldock-weiterleitung) |
 
 ## Wie es funktioniert
 
